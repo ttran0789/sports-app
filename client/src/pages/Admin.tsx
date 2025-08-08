@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { API_URL } from '../config';
 import type { League, Team, Player, PlayerApplication, User } from '../types';
+import Avatar from '../components/Avatar';
+import { generateUserAvatar } from '../utils/avatars';
 
 const Admin: React.FC = () => {
   const { user, token } = useAuth();
@@ -15,6 +17,8 @@ const Admin: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');  
   const [showCreateLeague, setShowCreateLeague] = useState(false);
+  const [showSimulateModal, setShowSimulateModal] = useState(false);
+  const [simulating, setSimulating] = useState(false);
   const [creating, setCreating] = useState(false);
   const [reviewingApplications, setReviewingApplications] = useState<Set<string>>(new Set());
   const [formData, setFormData] = useState({
@@ -27,6 +31,13 @@ const Admin: React.FC = () => {
     startDate: '',
     endDate: '',
     applicationFee: 25.00,
+  });
+  
+  const [simulationOptions, setSimulationOptions] = useState({
+    leagueCount: 3,
+    teamsPerLeague: 8,
+    playersPerTeam: 10,
+    gamesPerTeam: 6,
   });
 
   useEffect(() => {
@@ -216,6 +227,46 @@ const Admin: React.FC = () => {
     }
   };
 
+  const simulateData = async () => {
+    if (!token) return;
+    
+    setSimulating(true);
+    setError('');
+
+    try {
+      const response = await fetch(`${API_URL}/api/admin/simulate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(simulationOptions),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setShowSimulateModal(false);
+        fetchData(); // Refresh current tab data
+        alert(`Simulation completed successfully!\n\nCreated:\n• ${data.results.leagues} leagues\n• ${data.results.teams} teams\n• ${data.results.players} players\n• ${data.results.games} games\n• ${data.results.managers} managers`);
+      } else {
+        const errorData = await response.json();
+        setError(errorData.error || 'Failed to simulate data');
+      }
+    } catch (err) {
+      setError('Error simulating data');
+    } finally {
+      setSimulating(false);
+    }
+  };
+
+  const handleSimulationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setSimulationOptions(prev => ({
+      ...prev,
+      [name]: parseInt(value) || 0
+    }));
+  };
+
   const reviewApplication = async (applicationId: string, status: 'approved' | 'rejected', notes?: string) => {
     if (!token) return;
 
@@ -279,6 +330,12 @@ const Admin: React.FC = () => {
         </div>
         <div className="mt-4 sm:mt-0 sm:ml-16 sm:flex-none flex space-x-3">
           <button
+            onClick={() => setShowSimulateModal(true)}
+            className="inline-flex items-center justify-center rounded-md border border-transparent bg-purple-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 sm:w-auto"
+          >
+            🎲 Simulate Data
+          </button>
+          <button
             onClick={seedDatabase}
             className="inline-flex items-center justify-center rounded-md border border-transparent bg-green-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 sm:w-auto"
           >
@@ -330,6 +387,106 @@ const Admin: React.FC = () => {
           </nav>
         </div>
       </div>
+
+      {/* Simulation Modal */}
+      {showSimulateModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-10 mx-auto p-5 border w-full max-w-md shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">🎲 Simulate Test Data</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                Generate realistic leagues, teams, players, and games for testing purposes.
+              </p>
+              <form onSubmit={(e) => { e.preventDefault(); simulateData(); }} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Number of Leagues</label>
+                  <input
+                    type="number"
+                    name="leagueCount"
+                    value={simulationOptions.leagueCount}
+                    onChange={handleSimulationChange}
+                    min="1"
+                    max="10"
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
+                    required
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Each league will have its own manager</p>
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Teams per League</label>
+                  <input
+                    type="number"
+                    name="teamsPerLeague"
+                    value={simulationOptions.teamsPerLeague}
+                    onChange={handleSimulationChange}
+                    min="2"
+                    max="16"
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Players per Team</label>
+                  <input
+                    type="number"
+                    name="playersPerTeam"
+                    value={simulationOptions.playersPerTeam}
+                    onChange={handleSimulationChange}
+                    min="5"
+                    max="25"
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Games per Team</label>
+                  <input
+                    type="number"
+                    name="gamesPerTeam"
+                    value={simulationOptions.gamesPerTeam}
+                    onChange={handleSimulationChange}
+                    min="1"
+                    max="20"
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
+                    required
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Round-robin schedule with realistic scores</p>
+                </div>
+
+                <div className="bg-gray-50 p-3 rounded-md">
+                  <h4 className="text-sm font-medium text-gray-700 mb-2">Summary</h4>
+                  <div className="text-xs text-gray-600 space-y-1">
+                    <p>• {simulationOptions.leagueCount} league(s) with different sports</p>
+                    <p>• {simulationOptions.leagueCount * simulationOptions.teamsPerLeague} total teams</p>
+                    <p>• {simulationOptions.leagueCount * simulationOptions.teamsPerLeague * simulationOptions.playersPerTeam} total players</p>
+                    <p>• ~{Math.floor((simulationOptions.teamsPerLeague * simulationOptions.gamesPerTeam) / 2) * simulationOptions.leagueCount} total games</p>
+                  </div>
+                </div>
+
+                <div className="flex justify-end space-x-3 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowSimulateModal(false)}
+                    className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={simulating}
+                    className="px-4 py-2 text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 disabled:opacity-50"
+                  >
+                    {simulating ? 'Simulating...' : 'Generate Data'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create League Modal */}
       {showCreateLeague && (
@@ -736,11 +893,20 @@ const Admin: React.FC = () => {
                         <li key={user.id}>
                           <div className="px-4 py-4 sm:px-6">
                             <div className="flex items-center justify-between">
-                              <div>
-                                <h3 className="text-lg font-medium text-gray-900">{user.firstName} {user.lastName}</h3>
-                                <div className="mt-1 flex items-center space-x-4 text-sm text-gray-500">
-                                  <span>Email: {user.email}</span>
-                                  <span>Joined: {new Date(user.createdAt).toLocaleDateString()}</span>
+                              <div className="flex items-center">
+                                <div className="flex-shrink-0 mr-4">
+                                  <Avatar
+                                    name={`${user.firstName} ${user.lastName}`}
+                                    avatar={user.avatar || generateUserAvatar(user)}
+                                    size="md"
+                                  />
+                                </div>
+                                <div>
+                                  <h3 className="text-lg font-medium text-gray-900">{user.firstName} {user.lastName}</h3>
+                                  <div className="mt-1 flex items-center space-x-4 text-sm text-gray-500">
+                                    <span>Email: {user.email}</span>
+                                    <span>Joined: {new Date(user.createdAt || '').toLocaleDateString()}</span>
+                                  </div>
                                 </div>
                               </div>
                               <div>
