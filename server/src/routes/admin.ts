@@ -1,8 +1,10 @@
 import express from 'express';
 import { database } from '../database/index.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { SimulationService } from '../services/simulationService.js';
 
 const router = express.Router();
+const simulationService = new SimulationService(database);
 
 // Get all players across all teams (admin only)
 router.get('/players', authenticateToken, requireRole(['admin']), async (req, res) => {
@@ -69,6 +71,48 @@ router.get('/applications', authenticateToken, requireRole(['admin']), async (re
   } catch (error) {
     console.error('Error fetching all applications:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Simulate leagues, teams, players and games (admin only)
+router.post('/simulate', authenticateToken, requireRole(['admin']), async (req, res) => {
+  try {
+    const {
+      leagueCount = 3,
+      teamsPerLeague = 8,
+      playersPerTeam = 10,
+      gamesPerTeam = 6,
+      startDate,
+      endDate
+    } = req.body;
+
+    const results = await simulationService.simulate({
+      leagueCount,
+      teamsPerLeague,
+      playersPerTeam,
+      gamesPerTeam,
+      startDate,
+      endDate
+    });
+
+    res.json({
+      message: 'Simulation completed successfully',
+      results
+    });
+  } catch (error) {
+    console.error('Simulation error:', error);
+    res.status(500).json({ error: 'Failed to run simulation' });
+  }
+});
+
+// Clear simulated data (admin only)
+router.delete('/simulate', authenticateToken, requireRole(['admin']), async (req, res) => {
+  try {
+    await simulationService.clearSimulatedData();
+    res.json({ message: 'Simulated data cleared successfully' });
+  } catch (error) {
+    console.error('Clear simulation error:', error);
+    res.status(500).json({ error: 'Failed to clear simulated data' });
   }
 });
 
